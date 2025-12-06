@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>NUKLEAR - Con Diálogos y Combate</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        canvas {
+            border: 2px solid #8B0000;
+            box-shadow: 0 0 20px rgba(139, 0, 0, 0.5);
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
+    
+    <script>
+        // ========== VARIABLES GLOBALES ==========
+        let playerStats = {
+            health: 100,
+            maxHealth: 100,
+            attack: 20,
+            defense: 10,
+            hasWeapon: false,
+            hasArmor: false,
+            hasFilter: false,
+            nuts: 50
+        };
+
+        // ========== UTILIDADES ==========
+        class GameUtils {
+            static showDialog(scene, title, options, callback) {
+                // Fondo del diálogo
+                const dialogBg = scene.add.rectangle(400, 300, 500, 300, 0x000000, 0.9);
+                dialogBg.setStrokeStyle(2, 0x8B0000);
+                dialogBg.setScrollFactor(0);
+                
+                // Título
+                scene.add.text(400, 200, title, {
+                    fontSize: '24px',
+                    fill: '#FFD700',
+                    fontFamily: 'Courier New',
+                    align: 'center'
+                }).setOrigin(0.5).setScrollFactor(0);
+                
+                // Opciones
+                const optionButtons = [];
+                options.forEach((option, index) => {
+                    const y = 260 + (index * 50);
+                    const buttonBg = scene.add.rectangle(400, y, 400, 40, 0x333333);
+                    buttonBg.setScrollFactor(0);
+                    
+                    const buttonText = scene.add.text(400, y, `${index + 1}. ${option.text}`, {
+                        fontSize: '18px',
+                        fill: '#FFFFFF',
+                        fontFamily: 'Courier New'
+                    }).setOrigin(0.5).setScrollFactor(0);
+                    
+                    buttonBg.setInteractive({ useHandCursor: true });
+                    buttonBg.on('pointerover', () => buttonBg.setFillStyle(0x555555));
+                    buttonBg.on('pointerout', () => buttonBg.setFillStyle(0x333333));
+                    buttonBg.on('pointerdown', () => {
+                        // Eliminar diálogo
+                        dialogBg.destroy();
+                        optionButtons.forEach(b => b.destroy());
+                        buttonText.destroy();
+                        
+                        // Ejecutar callback
+                        if (callback) callback(option.id);
+                    });
+                    
+                    optionButtons.push(buttonBg);
+                });
+                
+                return { dialogBg, optionButtons };
+            }
+            
+            static showCombatMenu(scene, enemyHealth, callback) {
+                // Fondo del menú de combate
+                const combatBg = scene.add.rectangle(400, 400, 600, 200, 0x000000, 0.9);
+                combatBg.setStrokeStyle(2, 0xFF0000);
+                combatBg.setScrollFactor(0);
+                
+                // Información del combate
+                scene.add.text(400, 320, `VIDA JUGADOR: ${playerStats.health} | VIDA ENEMIGO: ${enemyHealth}`, {
+                    fontSize: '18px',
+                    fill: '#FFFFFF',
+                    fontFamily: 'Courier New'
+                }).setOrigin(0.5).setScrollFactor(0);
+                
+                // Opciones de combate
+                const options = [
+                    { id: 'attack', text: 'ATACAR (20 daño)', color: 0xFF0000 },
+                    { id: 'defend', text: 'DEFENDER (reduce daño 50%)', color: 0x0000FF },
+                    { id: 'item', text: 'USAR OBJETO (cura 30)', color: 0x00FF00 }
+                ];
+                
+                const buttons = [];
+                options.forEach((option, index) => {
+                    const x = 200 + (index * 200);
+                    const buttonBg = scene.add.rectangle(x, 450, 150, 60, option.color, 0.7);
+                    buttonBg.setScrollFactor(0);
+                    
+                    const buttonText = scene.add.text(x, 450, option.text, {
+                        fontSize: '12px',
+                        fill: '#FFFFFF',
+                        fontFamily: 'Courier New',
+                        align: 'center'
+                    }).setOrigin(0.5).setScrollFactor(0);
+                    
+                    buttonBg.setInteractive({ useHandCursor: true });
+                    buttonBg.on('pointerover', () => buttonBg.setFillStyle(option.color, 1));
+                    buttonBg.on('pointerout', () => buttonBg.setFillStyle(option.color, 0.7));
+                    buttonBg.on('pointerdown', () => {
+                        // Eliminar menú
+                        combatBg.destroy();
+                        buttons.forEach(b => b.destroy());
+                        buttonText.destroy();
+                        
+                        // Ejecutar callback
+                        if (callback) callback(option.id);
+                    });
+                    
+                    buttons.push(buttonBg);
+                });
+                
+                return { combatBg, buttons };
+            }
+            
+            static showMessage(scene, text, color = '#FFFFFF', duration = 2000) {
+                const message = scene.add.text(400, 100, text, {
+                    fontSize: '20px',
+                    fill: color,
+                    fontFamily: 'Courier New',
+                    backgroundColor: '#000000',
+                    padding: { x: 20, y: 10 },
+                    stroke: '#000000',
+                    strokeThickness: 3
+                }).setOrigin(0.5).setScrollFactor(0);
+                
+                scene.tweens.add({
+                    targets: message,
+                    y: 80,
+                    alpha: 0,
+                    duration: duration,
+                    onComplete: () => message.destroy()
+                });
+                
+                return message;
+            }
+            
+            static gameOver(scene, message) {
+                scene.scene.pause();
+                
+                // Fondo de game over
+                const gameOverBg = scene.add.rectangle(400, 300, 800, 600, 0x000000, 0.9);
+                gameOverBg.setScrollFactor(0);
+                
+                // Mensaje
+                scene.add.text(400, 200, 'GAME OVER', {
+                    fontSize: '64px',
+                    fill: '#FF0000',
+                    fontFamily: 'Courier New',
+                    stroke: '#000000',
+                    strokeThickness: 6
+                }).setOrigin(0.5).setScrollFactor(0);
+                
+                scene.add.text(400, 280, message, {
+                    fontSize: '24px',
+                    fill: '#FFFFFF',
+                    fontFamily: 'Courier New',
+                    align: 'center'
+                }).setOrigin(0.5).setScrollFactor(0);
+                
+                // Botón para reintentar
+                const retryButton = scene.add.rectangle(400, 380, 300, 60, 0x8B0000);
+                const retryText = scene.add.text(400, 380, '[ REINTENTAR ]', {
+                    fontSize: '28px',
+                    fill: '#FFFFFF',
+                    fontFamily: 'Courier New'
+                }).setOrigin(0.5).setScrollFactor(0);
+                
+                retryButton.setInteractive({ useHandCursor: true });
+                retryButton.on('pointerover', () => retryButton.setFillStyle(0xFF0000));
+                retryButton.on('pointerout', () => retryButton.setFillStyle(0x8B0000));
+                retryButton.on('pointerdown', () => {
+                    playerStats.health = 100;
+                    scene.scene.restart();
+                });
+                
+                // Botón para menú
+                const menuButton = scene.add.rectangle(400, 460, 300, 60, 0x333333);
+                const menuText = scene.add.text(400, 460, '[ VOLVER AL MENÚ ]', {
+                    fontSize: '28px',
+                    fill: '#FFFFFF',
+                    fontFamily: 'Courier New'
+                }).setOrigin(0.5).setScrollFactor(0);
+                
+                menuButton.setInteractive({ useHandCursor: true });
+                menuButton.on('pointerover', () => menuButton.setFillStyle(0x555555));
+                menuButton.on('pointerout', () => menuButton.setFillStyle(0x333333));
+                menuButton.on('pointerdown', () => {
+                    playerStats.health = 100;
+                    scene.scene.start('MenuScene');
+                });
+            }
+            
+            static victory(scene, message) {
+                scene.scene.pause();
+                
+                // Fondo de victoria
+                const victoryBg = scene.add.rectangle(400, 300, 800, 600, 0x000000, 0.9);
+                victoryBg.setScrollFactor(0);
+                
+                // Mensaje
+                scene.add.text(400, 200, '¡VICTORIA!', {
+                    fontSize: '64px',
+                    fill: '#00FF00',
+                    fontFamily: 'Courier New',
+                    stroke: '#000000',
+                    strokeThickness: 6
+                }).setOrigin(0.5).setScrollFactor(0);
+                
+                scene.add.text(400, 280, message, {
+                    fontSize: '24px',
+                    fill: '#FFFFFF',
+                    fontFamily: 'Courier New',
+                    align: 'center'
+                }).setOrigin(0.5).setScrollFactor(0);
+                
+                // Botón para continuar
+                const continueButton = scene.add.rectangle(400, 380, 300, 60, 0x006400);
+                const continueText = scene.add.text(400, 380, '[ CONTINUAR ]', {
+                    fontSize: '28px',
+                    fill: '#FFFFFF',
+                    fontFamily: 'Courier New'
+                }).setOrigin(0.5).setScrollFactor(0);
+                
+                continueButton.setInteractive({ useHandCursor: true });
+                continueButton.on('pointerover', () => continueButton.setFillStyle(0x00FF00));
+                continueButton.on('pointerout', () => continueButton.setFillStyle(0x006400));
+                continueButton.on('pointerdown', () => {
+                    scene.scene.start('MercadoScene');
+                });
+            }
+        }
+
+        // ========== MENUSCENE ==========
+        class MenuScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'MenuScene' });
+            }
+
+            create() {
+                console.log("¡Menú funcionando!");
+                
+                // Fondo negro
+                this.add.rectangle(400, 300, 800, 600, 0x000000);
+                
+                // Título grande
+                this.add.text(400, 150, 'NUKLEAR', {
+                    fontSize: '64px',
+                    fill: '#8B0000',
+                    fontFamily: 'Courier New',
+                    stroke: '#000',
+                    strokeThickness: 6
+                }).setOrigin(0.5);
+                
+                // Subtítulo
+                this.add.text(400, 220, 'RPG Post-Apocalíptico', {
+                    fontSize: '24px',
+                    fill: '#CCCCCC'
+                }).setOrigin(0.5);
+                
+                // Botón JUGAR
+                const playButton = this.add.rectangle(400, 320, 200, 50, 0x8B0000);
+                const playText = this.add.text(400, 320, '[ JUGAR ]', {
+                    fontSize: '24px',
+                    fill: '#FFFFFF'
+                }).setOrigin(0.5);
+                
+                // Hacer interactivo
+                playButton.setInteractive({ useHandCursor: true });
+                playButton.on('pointerover', () => playButton.setFillStyle(0xFF0000));
+                playButton.on('pointerout', () => playButton.setFillStyle(0x8B0000));
+                playButton.on('pointerdown', () => {
+                    console.log("Iniciando juego...");
+                    // Resetear stats
+                    playerStats.health = 100;
+                    playerStats.hasWeapon = false;
+                    playerStats.hasArmor = false;
+                    playerStats.hasFilter = false;
+                    playerStats.nuts = 50;
+                    this.scene.start('BovedaScene');
+                });
+                
+                // Botón SALIR
+                const exitButton = this.add.rectangle(400, 400, 200, 50, 0x333333);
+                const exitText = this.add.text(400, 400, '[ SALIR ]', {
+                    fontSize: '24px',
+                    fill: '#FFFFFF'
+                }).setOrigin(0.5);
+                
+                exitButton.setInteractive({ useHandCursor: true });
+                exitButton.on('pointerover', () => exitButton.setFillStyle(0x555555));
+                exitButton.on('pointerout', () => exitButton.setFillStyle(0x333333));
+                exitButton.on('pointerdown', () => {
+                    if (confirm('¿Salir del juego?')) {
+                        console.log("Juego cerrado");
+                    }
+                });
+                
+                // Tecla ENTER para jugar
+                this.input.keyboard.on('keydown-ENTER', () => {
+                    playerStats.health = 100;
+                    this.scene.start('BovedaScene');
+                });
+            }
+        }
+
+        // ========== BOVEDASCENE ==========
+        class BovedaScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'BovedaScene' });
+            }
+
+            create() {
+                console.log("¡Bóveda funcionando!");
+                
+                // Fondo gris oscuro
+                this.add.rectangle(400, 300, 800, 600, 0x1a1a1a);
+                
+                // Patrón de suelo simple
+                for (let x = 50; x < 750; x += 100) {
+                    for (let y = 50; y < 550; y += 100) {
+                        this.add.rectangle(x, y, 90, 90, 0x222222);
+                    }
+                }
+                
+                // JUGADOR (cuadrado verde que se mueve)
+                this.player = this.add.rectangle(100, 100, 32, 32, 0x00FF00);
+                
+                // Habilitar física
+                this.physics.add.existing(this.player);
+                this.player.body.setCollideWorldBounds(true);
+                
+                // Controles
+                this.cursors = this.input.keyboard.createCursorKeys();
+                this.interactKey = this.input.keyboard.addKey('I');
+                this.escKey = this.input.keyboard.addKey('ESC');
+                
+                // Crear paredes
+                this.createWalls();
+                
+                // Crear salida
+                this.createExit();
+                
+                // NPC en la bóveda
+                this.createNPC();
+                
+                // UI simple
+                this.createUI();
+                
+                // Mostrar instrucciones
+                GameUtils.showMessage(this, 'Presiona I cerca de NPCs para interactuar', '#FFFF00');
+            }
+            
+            createWalls() {
+                // Paredes exteriores
+                const walls = [
+                    { x: 25, y: 300, w: 50, h: 600, color: 0x8B4513 },
+                    { x: 775, y: 300, w: 50, h: 600, color: 0x8B4513 },
+                    { x: 400, y: 25, w: 800, h: 50, color: 0x8B4513 },
+                    { x: 400, y: 575, w: 800, h: 50, color: 0x8B4513 },
+                    { x: 300, y: 200, w: 120, h: 30, color: 0xA0522D },
+                    { x: 500, y: 400, w: 160, h: 40, color: 0xA0522D }
+                ];
+                
+                walls.forEach(wallData => {
+                    const wall = this.add.rectangle(wallData.x, wallData.y, wallData.w, wallData.h, wallData.color);
+                    this.physics.add.existing(wall, true);
+                    this.physics.add.collider(this.player, wall);
+                });
+            }
+            
+            createExit() {
+                // Zona de salida verde
+                this.exitZone = this.add.rectangle(700, 300, 80, 120, 0x00FF00, 0.3);
+                this.physics.add.existing(this.exitZone, true);
+                
+                // Texto
+                this.add.text(700, 300, 'SALIR\nAL\nMERCADO', {
+                    fontSize: '16px',
+                    fill: '#FFFFFF',
+                    align: 'center',
+                    backgroundColor: '#000000',
+                    padding: { x: 10, y: 5 }
+                }).setOrigin(0.5);
+                
+                // Cuando el jugador toca la salida
+                this.physics.add.overlap(this.player, this.exitZone, () => {
+                    console.log("Yendo al Mercado...");
+                    this.scene.start('MercadoScene');
+                });
+            }
+            
+            createNPC() {
+                // NPC de la bóveda
+                this.bovedaNPC = this.add.rectangle(400, 200, 40, 40, 0x87CEEB);
+                this.add.text(400, 170, 'OFICIAL VAULT', {
+                    fontSize: '14px',
+                    fill: '#87CEEB'
+                }).setOrigin(0.5);
+                
+                // Zona de interacción
+                this.npcZone = this.add.rectangle(400, 200, 80, 80, 0x0000FF, 0);
+                this.physics.add.existing(this.npcZone, true);
+            }
+            
+            createUI() {
+                // Panel de información
+                this.uiBg = this.add.rectangle(100, 50, 300, 150, 0x000000, 0.7);
+                
+                this.healthText = this.add.text(30, 30, `SALUD: ${playerStats.health}/100`, {
+                    fontSize: '18px',
+                    fill: '#FF0000',
+                    fontFamily: 'Courier New'
+                });
+                
+                this.nutsText = this.add.text(30, 60, `TUERCAS: ${playerStats.nuts}`, {
+                    fontSize: '18px',
+                    fill: '#FFD700',
+                    fontFamily: 'Courier New'
+                });
+                
+                this.missionText = this.add.text(30, 90, `FILTRO: ${playerStats.hasFilter ? '✅' : '❌'}`, {
+                    fontSize: '18px',
+                    fill: playerStats.hasFilter ? '#00FF00' : '#FF0000',
+                    fontFamily: 'Courier New'
+                });
+                
+                this.add.text(30, 120, 'I: Interactuar | ESC: Menú', {
+                    fontSize: '14px',
+                    fill: '#CCCCCC'
+                });
+            }
+            
+            updateUI() {
+                this.healthText.setText(`SALUD: ${playerStats.health}/100`);
+                this.nutsText.setText(`TUERCAS: ${playerStats.nuts}`);
+                this.missionText.setText(`FILTRO: ${playerStats.hasFilter ? '✅' : '❌'}`);
+                this.missionText.setFill(playerStats.hasFilter ? '#00FF00' : '#FF0000');
+            }
+            
+            interactWithNPC() {
+                const options = [
+                    { id: 'talk', text: '¿Qué está pasando aquí?' },
+                    { id: 'mission', text: '¿Necesitas algo?' },
+                    { id: 'leave', text: 'Nada, gracias' }
+                ];
+                
+                GameUtils.showDialog(this, 'Oficial Vault: "¿En qué puedo ayudarte?"', options, (choice) => {
+                    switch(choice) {
+                        case 'talk':
+                            GameUtils.showMessage(this, 'Oficial: "El sistema de filtros falló. Necesitamos un repuesto."', '#87CEEB');
+                            break;
+                        case 'mission':
+                            if (!playerStats.hasFilter) {
+                                GameUtils.showMessage(this, 'Oficial: "Ve al mercado y compra un filtro de aire. Es vital."', '#87CEEB');
+                            } else {
+                                GameUtils.showMessage(this, 'Oficial: "¡Ya tienes el filtro! Instálalo cuando puedas."', '#00FF00');
+                            }
+                            break;
+                        case 'leave':
+                            GameUtils.showMessage(this, 'Oficial: "Ten cuidado allá afuera."', '#87CEEB');
+                            break;
+                    }
+                });
+            }
+            
+            update() {
+                // MOVIMIENTO DEL JUGADOR
+                this.player.body.setVelocity(0);
+                
+                if (this.cursors.left.isDown) {
+                    this.player.body.setVelocityX(-200);
+                } else if (this.cursors.right.isDown) {
+                    this.player.body.setVelocityX(200);
+                }
+                
+                if (this.cursors.up.isDown) {
+                    this.player.body.setVelocityY(-200);
+                } else if (this.cursors.down.isDown) {
+                    this.player.body.setVelocityY(200);
+                }
+                
+                // TECLA I para interactuar
+                if (Phaser.Input.Keyboard.JustDown(this.interactKey)) {
+                    const distance = Phaser.Math.Distance.Between(
+                        this.player.x, this.player.y,
+                        this.bovedaNPC.x, this.bovedaNPC.y
+                    );
+                    
+                    if (distance < 100) {
+                        this.interactWithNPC();
+                    }
+                }
+                
+                // TECLA ESC para volver al menú
+                if (Phaser.Input.Keyboard.JustDown(this.escKey)) {
+                    this.scene.start('MenuScene');
+                }
+                
+                // Actualizar UI
+                this.updateUI();
+            }
+        }
+
+        // ========== MERCADOSCENE ==========
+        class MercadoScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'MercadoScene' });
+            }
+
+            create() {
+                console.log("¡Mercado funcionando!");
+                
+                // Fondo
+                this.add.rectangle(400, 300, 800, 600, 0x2F4F4F);
+                
+                // Patrón de suelo
+                for (let x = 0; x < 800; x += 60) {
+                    for (let y = 0; y < 600; y += 60) {
+                        this.add.rectangle(x + 30, y + 30, 56, 56, 0x8B4513);
+                    }
+                }
+                
+                // JUGADOR
+                this.player = this.add.rectangle(400, 300, 32, 32, 0x00FF00);
+                this.physics.add.existing(this.player);
+                this.player.body.setCollideWorldBounds(true);
+                
+                // Controles
+                this.cursors = this.input.keyboard.createCursorKeys();
+                this.interactKey = this.input.keyboard.addKey('I');
+                this.escKey = this.input.keyboard.addKey('ESC');
+                
+                // Crear zonas
+                this.createZones();
+                
+                // NPCs del mercado
+                this.createNPCs();
+                
+                // UI
+                this.createUI();
+            }
+            
+            createZones() {
+                // Zona TIENDA (amarilla)
+                this.tiendaZone = this.add.rectangle(100, 300, 80, 120, 0xFFFF00, 0.3);
+                this.physics.add.existing(this.tiendaZone, true);
+                
+                this.add.text(100, 300, 'TIENDA\nDE\nTUK', {
+                    fontSize: '16px',
+                    fill: '#000000',
+                    align: 'center',
+                    backgroundColor: '#FFFFFF',
+                    padding: { x: 10, y: 5 }
+                }).setOrigin(0.5);
+                
+                this.physics.add.overlap(this.player, this.tiendaZone, () => {
+                    console.log("Entrando a la tienda...");
+                    this.scene.start('TiendaScene');
+                });
+                
+                // Zona SAQUEADORES (roja)
+                this.saqueadoresZone = this.add.rectangle(700, 300, 80, 120, 0xFF0000, 0.3);
+                this.physics.add.existing(this.saqueadoresZone, true);
+                
+                this.add.text(700, 300, 'ZONA\nSAQUEADORES', {
+                    fontSize: '14px',
+                    fill: '#FFFFFF',
+                    align: 'center',
+                    backgroundColor: '#000000',
+                    padding: { x: 10, y: 5 }
+                }).setOrigin(0.5);
+                
+                this.physics.add.overlap(this.player, this.saqueadoresZone, () => {
+                    console.log("Entrando a zona de saqueadores...");
+                    this.scene.start('SaqueadoresScene');
+                });
+            }
+            
+            createNPCs() {
+                // NPC 1
+                this.npc1 = this.add.rectangle(300, 150, 40, 40, 0xFFA500);
+                this.add.text(300, 120, 'MERCACHIFLE', {
+                    fontSize: '12px',
+                    fill: '#FFA500'
+                }).setOrigin(0.5);
+                
+                // NPC 2
+                this.npc2 = this.add.rectangle(500, 450, 40, 40, 0x9370DB);
+                this.add.text(500, 420, 'CURANDERA', {
+                    fontSize: '12px',
+                    fill: '#9370DB'
+                }).setOrigin(0.5);
+            }
+            
+            createUI() {
+                // Panel información
+                this.uiBg = this.add.rectangle(100, 50, 350, 180, 0x000000, 0.7);
+                
+                this.add.text(30, 30, 'MERCADO CHATARRA', {
+                    fontSize: '20px',
+                    fill: '#FFD700',
+                    fontFamily: 'Courier New'
+                });
+                
+                this.healthText = this.add.text(30, 60, `SALUD: ${playerStats.health}/100`, {
+                    fontSize: '16px',
+                    fill: '#FF0000',
+                    fontFamily: 'Courier New'
+                });
+                
+                this.add.text(30, 90, 'I: Hablar con NPCs', {
+                    fontSize: '14px',
+                    fill: '#00FF00'
+                });
+                
+                this.add.text(30, 115, 'Amarillo: Tienda de Tuk', {
+                    fontSize: '14px',
+                    fill: '#FFFF00'
+                });
+                
+                this.add.text(30, 140, 'Rojo: Zona de Saqueadores', {
+                    fontSize: '14px',
+                    fill: '#FF0000'
+                });
+                
+                this.add.text(30, 165, 'ESC: Menú', {
+                    fontSize: '14px',
+                    fill: '#CCCCCC'
+                });
+            }
+            
+            updateUI() {
+                this.healthText.setText(`SALUD: ${playerStats.health}/100`);
+            }
+            
+            interactWithNPC(npc) {
+                if (npc === this.npc1) {
+                    const options = [
+                        { id: 'rumors', text: '¿Qué se dice por aquí?' },
+                        { id: 'trade', text: '¿Tienes algo para vender?' },
+                        { id: 'leave', text: 'Nada, gracias' }
+                    ];
+                    
+                    GameUtils.showDialog(this, 'Mercachifle: "¿Qué necesitas, amigo?"', options, (choice) => {
+                        switch(choice) {
+                            case 'rumors':
+                                GameUtils.showMessage(this, 'Mercachifle: "Los saqueadores están más activos. Ten cuidado."', '#FFA500');
+                                break;
+                            case 'trade':
+                                if (playerStats.nuts >= 30) {
+                                    playerStats.nuts -= 30;
+                                    playerStats.health = Math.min(100, playerStats.health + 20);
+                                    GameUtils.showMessage(this, 'Comprado: Poción menor (+20 salud)', '#00FF00');
+                                } else {
+                                    GameUtils.showMessage(this, 'Mercachifle: "No tienes suficientes tuercas."', '#FF0000');
+                                }
+                                break;
+                        }
+                    });
+                } else if (npc === this.npc2) {
+                    const options = [
+                        { id: 'heal', text: '¿Puedes curarme?' },
+                        { id: 'advice', text: '¿Consejos de supervivencia?' },
+                        { id: 'leave', text: 'Nada, gracias' }
+                    ];
+                    
+                    GameUtils.showDialog(this, 'Curandera: "Veo que estás herido..."', options, (choice) => {
+                        switch(choice) {
+                            case 'heal':
+                                if (playerStats.nuts >= 40 && playerStats.health < 100) {
+                                    playerStats.nuts -= 40;
+                                    playerStats.health = 100;
+                                    GameUtils.showMessage(this, '¡Curada completamente!', '#00FF00');
+                                } else if (playerStats.health >= 100) {
+                                    GameUtils.showMessage(this, 'Curandera: "Ya estás en perfecta salud."', '#9370DB');
+                                } else {
+                                    GameUtils.showMessage(this, 'Curandera: "No tienes suficientes tuercas."', '#FF0000');
+                                }
+                                break;
+                            case 'advice':
+                                GameUtils.showMessage(this, 'Curandera: "Defiéndete bien en combate. La defensa es clave."', '#9370DB');
+                                break;
+                        }
+                    });
+                }
+            }
+            
+            update() {
+                // Movimiento
+                this.player.body.setVelocity(0);
+                
+                if (this.cursors.left.isDown) {
+                    this.player.body.setVelocityX(-200);
+                } else if (this.cursors.right.isDown) {
+                    this.player.body.setVelocityX(200);
+                }
+                
+                if (this.cursors.up.isDown) {
+                    this.player.body.setVelocityY(-200);
+                } else if (this.cursors.down.isDown) {
+                    this.player.body.setVelocityY(200);
+                }
+                
+                // Tecla I para interactuar
+                if (Phaser.Input.Keyboard.JustDown(this.interactKey)) {
+                    const npcs = [this.npc1, this.npc2];
+                    
+                    for (let npc of npcs) {
+                        const distance = Phaser.Math.Distance.Between(
+                            this.player.x, this.player.y,
+                            npc.x, npc.y
+                        );
+                        
+                        if (distance < 100) {
+                            this.interactWithNPC(npc);
+                            break;
+                        }
+                    }
+                }
+                
+                // Tecla ESC
+                if (Phaser.Input.Keyboard.JustDown(this.escKey)) {
+                    this.scene.start('MenuScene');
+                }
+                
+                // Actualizar UI
+                this.updateUI();
+            }
+        }
+
+        // ========== TIENDASCENE ==========
+        class TiendaScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'TiendaScene' });
+            }
+
+            create() {
+                console.log("¡Tienda funcionando!");
+                
+                // Fondo madera
+                this.add.rectangle(400, 300, 800, 600, 0x8B4513);
+                
+                // JUGADOR
+                this.player = this.add.rectangle(400, 500, 32, 32, 0x00FF00);
+                this.physics.add.existing(this.player);
+                this.player.body.setCollideWorldBounds(true);
+                
+                // Controles
+                this.cursors = this.input.keyboard.createCursorKeys();
+                this.interactKey = this.input.keyboard.addKey('I');
+                this.escKey = this.input.keyboard.addKey('ESC');
+                
+                // Viejo Tuk (NPC amarillo)
+                this.tuk = this.add.rectangle(400, 200, 40, 40, 0xFFD700);
+                this.add.text(400, 170, 'VIEJO TUK', {
+                    fontSize: '16px',
+                    fill: '#FFD700'
+                }).setOrigin(0.5);
+                
+                // Mostrador
+                this.add.rectangle(400, 350, 300, 40, 0xD2691E);
+                this.add.text(400, 350, 'MERCADERÍA', {
+                    fontSize: '18px',
+                    fill: '#FFFFFF'
+                }).setOrigin(0.5);
+                
+                // Items en venta
+                this.items = [
+                    { x: 300, y: 300, name: 'FILTRO', color: 0x00FF00, price: 100, type: 'filter' },
+                    { x: 400, y: 300, name: 'ARMA', color: 0xFF0000, price: 150, type: 'weapon' },
+                    { x: 500, y: 300, name: 'ARMADURA', color: 0x0000FF, price: 120, type: 'armor' }
+                ];
+                
+                this.items.forEach(item => {
+                    this.add.rectangle(item.x, item.y, 40, 40, item.color);
+                    this.add.text(item.x, item.y, item.name, {
+                        fontSize: '10px',
+                        fill: '#FFFFFF'
+                    }).setOrigin(0.5);
+                    this.add.text(item.x, item.y + 20, `${item.price} tuercas`, {
+                        fontSize: '8px',
+                        fill: '#FFD700'
+                    }).setOrigin(0.5);
+                    
+                    // Zona de compra
+                    const itemZone = this.add.rectangle(item.x, item.y, 60, 60, 0x000000, 0);
+                    this.physics.add.existing(itemZone, true);
+                    itemZone.itemData = item;
+                });
+                
+                // Salida al mercado
+                const exitZone = this.add.rectangle(50, 300, 80, 120, 0x00FF00, 0.3);
+                this.physics.add.existing(exitZone, true);
+                
+                this.add.text(50, 300, 'VOLVER\nAL\nMERCADO', {
+                    fontSize: '14px',
+                    fill: '#FFFFFF',
+                    align: 'center',
+                    backgroundColor: '#000000',
+                    padding: { x: 10, y: 5 }
+                }).setOrigin(0.5);
+                
+                this.physics.add.overlap(this.player, exitZone, () => {
+                    this.scene.start('MercadoScene');
+                });
+                
+                // UI
+                this.createUI();
+            }
+            
+            createUI() {
+                this.uiBg = this.add.rectangle(100, 50, 350, 180, 0x000000, 0.7);
+                
+                this.add.text(30, 30, 'TIENDA DE TUK', {
+                    fontSize: '20px',
+                    fill: '#FFD700',
+                    fontFamily: 'Courier New'
+                });
+                
+                this.healthText = this.add.text(30, 60, `SALUD: ${playerStats.health}/100`, {
+                    fontSize: '16px',
+                    fill: '#FF0000',
+                    fontFamily: 'Courier New'
+                });
+                
+                this.nutsText = this.add.text(30, 90, `TUERCAS: ${playerStats.nuts}`, {
+                    fontSize: '16px',
+                    fill: '#FFD700',
+                    fontFamily: 'Courier New'
+                });
+                
+                this.add.text(30, 120, 'I: Hablar con Tuk', {
+                    fontSize: '14px',
+                    fill: '#FFFF00'
+                });
+                
+                this.add.text(30, 145, 'I cerca de items: Comprar', {
+                    fontSize: '14px',
+                    fill: '#00FF00'
+                });
+                
+                this.add.text(30, 170, 'ESC: Menú', {
+                    fontSize: '14px',
+                    fill: '#CCCCCC'
+                });
+            }
+            
+            updateUI() {
+                this.healthText.setText(`SALUD: ${playerStats.health}/100`);
+                this.nutsText.setText(`TUERCAS: ${playerStats.nuts}`);
+            }
+            
+            interactWithTuk() {
+                const options = [
+                    { id: 'greeting', text: 'Hola, Tuk' },
+                    { id: 'mission', text: 'Necesito el filtro de aire' },
+                    { id: 'advice', text: '¿Consejos para saqueadores?' }
+                ];
+                
+                GameUtils.showDialog(this, 'Viejo Tuk: "¿Qué te trae por aquí?"', options, (choice) => {
+                    switch(choice) {
+                        case 'greeting':
+                            GameUtils.showMessage(this, 'Tuk: "El yermo es duro, pero sobreviviremos."', '#FFD700');
+                            break;
+                        case 'mission':
+                            if (!playerStats.hasFilter) {
+                                GameUtils.showMessage(this, 'Tuk: "El filtro está en el mostrador. Cuesta 100 tuercas."', '#FFD700');
+                            } else {
+                                GameUtils.showMessage(this, 'Tuk: "Ya tienes el filtro. Buena suerte."', '#00FF00');
+                            }
+                            break;
+                        case 'advice':
+                            GameUtils.showMessage(this, 'Tuk: "En combate, defiéndete primero. Los saqueadores son rápidos."', '#FFD700');
+                            break;
+                    }
+                });
+            }
+            
+            buyItem(item) {
+                if (playerStats.nuts >= item.price) {
+                    playerStats.nuts -= item.price;
+                    
+                    switch(item.type) {
+                        case 'filter':
+                            playerStats.hasFilter = true;
+                            GameUtils.showMessage(this, '✅ ¡FILTRO COMPRADO! Misión completada.', '#00FF00');
+                            break;
+                        case 'weapon':
+                            playerStats.hasWeapon = true;
+                            playerStats.attack += 10;
+                            GameUtils.showMessage(this, '🔪 ¡ARMA COMPRADA! Daño aumentado.', '#FF0000');
+                            break;
+                        case 'armor':
+                            playerStats.hasArmor = true;
+                            playerStats.defense += 15;
+                            GameUtils.showMessage(this, '🛡️ ¡ARMADURA COMPRADA! Defensa aumentada.', '#0000FF');
+                            break;
+                    }
+                } else {
+                    GameUtils.showMessage(this, '❌ No tienes suficientes tuercas.', '#FF0000');
+                }
+            }
+            
+            update() {
+                // Movimiento
+                this.player.body.setVelocity(0);
+                
+                if (this.cursors.left.isDown) {
+                    this.player.body.setVelocityX(-200);
+                } else if (this.cursors.right.isDown) {
+                    this.player.body.setVelocityX(200);
+                }
+                
+                if (this.cursors.up.isDown) {
+                    this.player.body.setVelocityY(-200);
+                } else if (this.cursors.down.isDown) {
+                    this.player.body.setVelocityY(200);
+                }
+                
+                // Tecla I para interactuar
+                if (Phaser.Input.Keyboard.JustDown(this.interactKey)) {
+                    // Interactuar con Tuk
+                    const distanceToTuk = Phaser.Math.Distance.Between(
+                        this.player.x, this.player.y,
+                        this.tuk.x, this.tuk.y
+                    );
+                    
+                    if (distanceToTuk < 100) {
+                        this.interactWithTuk();
+                        return;
+                    }
+                    
+                    // Comprar items
+                    for (let item of this.items) {
+                        const distanceToItem = Phaser.Math.Distance.Between(
+                            this.player.x, this.player.y,
+                            item.x, item.y
+                        );
+                        
+                        if (distanceToItem < 60) {
+                            this.buyItem(item);
+                            break;
+                        }
+                    }
+                }
+                
+                // Tecla ESC
+                if (Phaser.Input.Keyboard.JustDown(this.escKey)) {
+                    this.scene.start('MenuScene');
+                }
+                
+                // Actualizar UI
+                this.updateUI();
+            }
+        }
+
+        // ========== SAQUEADORESSCENE ==========
+        class SaqueadoresScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'SaqueadoresScene' });
+                this.enemies = [];
+                this.enemiesDefeated = 0;
+                this.totalEnemies = 3;
+                this.inCombat = false;
+                this.currentEnemy = null;
+            }
+
+            create() {
+                console.log("¡Saqueadores funcionando!");
+                
+                // Fondo rojizo peligroso
+                this.add.rectangle(400, 300, 800, 600, 0x8B0000);
+                
+                // Suelo destruido
+                for (let x = 0; x < 800; x += 60) {
+                    for (let y = 0; y < 600; y += 60) {
+                        this.add.rectangle(x + 30, y + 30, 56, 56, 0x8B0000, 0.5);
+                    }
+                }
+                
+                // JUGADOR
+                this.player = this.add.rectangle(200, 300, 32, 32, 0x00FF00);
+                this.physics.add.existing(this.player);
+                this.player.body.setCollideWorldBounds(true);
+                
+                // Controles
+                this.cursors = this.input.keyboard.createCursorKeys();
+                this.escKey = this.input.keyboard.addKey('ESC');
+                
+                // Enemigos (bandidos rojos)
+                this.createEnemies();
+                
+                // Salida al mercado
+                const exitZone = this.add.rectangle(50, 500, 80, 120, 0x00FF00, 0.3);
+                this.physics.add.existing(exitZone, true);
+                
+                this.add.text(50, 500, 'VOLVER\nAL\nMERCADO', {
+                    fontSize: '14px',
+                    fill: '#FFFFFF',
+                    align: 'center',
+                    backgroundColor: '#000000',
+                    padding: { x: 10, y: 5 }
+                }).setOrigin(0.5);
+                
+                this.physics.add.overlap(this.player, exitZone, () => {
+                    if (!this.inCombat) {
+                        this.scene.start('MercadoScene');
+                    }
+                });
+                
+                // UI
+                this.createUI();
+                
+                // Mostrar advertencia
+                GameUtils.showMessage(this, '¡CUIDADO! Los saqueadores atacan al acercarse', '#FF0000', 3000);
+            }
+            
+            createEnemies() {
+                this.enemies = [];
+                
+                // Crear 3 bandidos con diferentes stats
+                const enemyPositions = [
+                    { x: 400, y: 200, health: 60, attack: 25, name: 'Bandido Novato' },
+                    { x: 600, y: 400, health: 80, attack: 30, name: 'Bandido Experimentado' },
+                    { x: 300, y: 100, health: 100, attack: 35, name: 'Líder Bandido' }
+                ];
+                
+                enemyPositions.forEach((pos, index) => {
+                    const enemy = this.add.rectangle(pos.x, pos.y, 32, 32, 0xFF0000);
+                    this.physics.add.existing(enemy);
+                    enemy.body.setImmovable(true);
+                    
+                    // Stats del enemigo
+                    enemy.health = pos.health;
+                    enemy.maxHealth = pos.health;
+                    enemy.attack = pos.attack;
+                    enemy.name = pos.name;
+                    enemy.defeated = false;
+                    
+                    // Nombre y salud
+                    enemy.nameText = this.add.text(pos.x, pos.y - 40, pos.name, {
+                        fontSize: '12px',
+                        fill: '#FF0000',
+                        fontFamily: 'Courier New'
+                    }).setOrigin(0.5);
+                    
+                    enemy.healthText = this.add.text(pos.x, pos.y - 25, `Salud: ${pos.health}`, {
+                        fontSize: '10px',
+                        fill: '#FFFFFF',
+                        fontFamily: 'Courier New'
+                    }).setOrigin(0.5);
+                    
+                    // Colisión con jugador inicia combate
+                    this.physics.add.overlap(this.player, enemy, () => {
+                        if (!this.inCombat && !enemy.defeated) {
+                            this.startCombat(enemy);
+                        }
+                    });
+                    
+                    this.enemies.push(enemy);
+                });
+            }
+            
+            createUI() {
+                this.uiBg = this.add.rectangle(100, 50, 400, 200, 0x000000, 0.7);
+                
+                this.add.text(30, 30, '⚠️ ZONA DE SAQUEADORES ⚠️', {
+                    fontSize: '20px',
+                    fill: '#FF0000',
+                    fontFamily: 'Courier New'
+                });
+                
+                this.healthText = this.add.text(30, 60, `TU SALUD: ${playerStats.health}/100`, {
+                    fontSize: '18px',
+                    fill: playerStats.health > 50 ? '#00FF00' : '#FF0000',
+                    fontFamily: 'Courier New'
+                });
+                
+                this.enemiesText = this.add.text(30, 90, `SAQUEADORES: ${this.enemiesDefeated}/${this.totalEnemies}`, {
+                    fontSize: '18px',
+                    fill: '#FF4500',
+                    fontFamily: 'Courier New'
+                });
+                
+                this.add.text(30, 120, 'EQUIPO:', {
+                    fontSize: '16px',
+                    fill: '#FFFF00',
+                    fontFamily: 'Courier New'
+                });
+                
+                this.equipmentText = this.add.text(30, 145, `Arma: ${playerStats.hasWeapon ? 'SÍ' : 'NO'} | Armadura: ${playerStats.hasArmor ? 'SÍ' : 'NO'}`, {
+                    fontSize: '14px',
+                    fill: '#CCCCCC',
+                    fontFamily: 'Courier New'
+                });
+                
+                this.add.text(30, 170, 'Acércate a enemigos para combatir', {
+                    fontSize: '14px',
+                    fill: '#FF0000',
+                    fontFamily: 'Courier New'
+                });
+                
+                this.add.text(30, 190, 'ESC: Menú (si no estás en combate)', {
+                    fontSize: '12px',
+                    fill: '#CCCCCC',
+                    fontFamily: 'Courier New'
+                });
+            }
+            
+            updateUI() {
+                this.healthText.setText(`TU SALUD: ${playerStats.health}/100`);
+                this.healthText.setFill(playerStats.health > 50 ? '#00FF00' : '#FF0000');
+                this.enemiesText.setText(`SAQUEADORES: ${this.enemiesDefeated}/${this.totalEnemies}`);
+                this.equipmentText.setText(`Arma: ${playerStats.hasWeapon ? 'SÍ' : 'NO'} | Armadura: ${playerStats.hasArmor ? 'SÍ' : 'NO'}`);
+                
+                // Actualizar salud de enemigos
+                this.enemies.forEach(enemy => {
+                    if (enemy.healthText && !enemy.defeated) {
+                        enemy.healthText.setText(`Salud: ${enemy.health}`);
+                    }
+                });
+            }
+            
+            startCombat(enemy) {
+                this.inCombat = true;
+                this.currentEnemy = enemy;
+                
+                // Detener movimiento del jugador
+                this.player.body.setVelocity(0);
+                
+                // Mostrar mensaje de inicio de combate
+                GameUtils.showMessage(this, `¡COMBATE CONTRA ${enemy.name.toUpperCase()}!`, '#FF0000');
+                
+                // Mostrar menú de combate después de un breve delay
+                this.time.delayedCall(1000, () => {
+                    this.showCombatMenu();
+                });
+            }
+            
+            showCombatMenu() {
+                if (!this.currentEnemy || this.currentEnemy.defeated) return;
+                
+                GameUtils.showCombatMenu(this, this.currentEnemy.health, (choice) => {
+                    this.processCombatTurn(choice);
+                });
+            }
+            
+            processCombatTurn(playerChoice) {
+                let playerDamage = 0;
+                let enemyDamage = 0;
+                let message = '';
+                
+                // Procesar elección del jugador
+                switch(playerChoice) {
+                    case 'attack':
+                        // Daño base + bonificación por arma
+                        playerDamage = playerStats.attack + (playerStats.hasWeapon ? 10 : 0);
+                        // 20% de probabilidad de fallar
+                        if (Math.random() < 0.2) {
+                            playerDamage = 0;
+                            message = '¡Tu ataque falló!';
+                        } else {
+                            message = `¡Atacas por ${playerDamage} de daño!`;
+                        }
+                        break;
+                        
+                    case 'defend':
+                        // Reducir daño recibido este turno
+                        playerDamage = 0;
+                        this.defending = true;
+                        message = 'Te preparas para defender';
+                        break;
+                        
+                    case 'item':
+                        // Usar objeto (curar)
+                        if (playerStats.health < 100) {
+                            const healAmount = 30;
+                            playerStats.health = Math.min(100, playerStats.health + healAmount);
+                            message = `Usas un objeto y curas ${healAmount} de salud`;
+                        } else {
+                            message = 'Ya tienes salud completa';
+                        }
+                        playerDamage = 0;
+                        break;
+                }
+                
+                // Aplicar daño al enemigo
+                if (playerDamage > 0) {
+                    this.currentEnemy.health -= playerDamage;
+                    if (this.currentEnemy.health < 0) this.currentEnemy.health = 0;
+                }
+                
+                // Mostrar mensaje del jugador
+                GameUtils.showMessage(this, message, '#00FF00');
+                
+                // Verificar si el enemigo fue derrotado
+                if (this.currentEnemy.health <= 0) {
+                    this.time.delayedCall(1500, () => {
+                        this.defeatEnemy();
+                    });
+                    return;
+                }
+                
+                // Turno del enemigo después de un delay
+                this.time.delayedCall(1500, () => {
+                    this.enemyTurn();
+                });
+            }
+            
+            enemyTurn() {
+                if (!this.currentEnemy || this.currentEnemy.defeated) return;
+                
+                // El enemigo siempre ataca (70% de probabilidad de éxito)
+                let enemyDamage = this.currentEnemy.attack;
+                let message = '';
+                
+                // 70% de probabilidad de que el enemigo acierte
+                if (Math.random() < 0.7) {
+                    // Si el jugador se está defendiendo, reducir daño
+                    if (this.defending) {
+                        enemyDamage = Math.floor(enemyDamage * 0.5);
+                        message = `${this.currentEnemy.name} ataca pero reduces el daño`;
+                    } else {
+                        message = `${this.currentEnemy.name} te ataca`;
+                    }
+                    
+                    // Reducir daño con armadura
+                    if (playerStats.hasArmor) {
+                        enemyDamage = Math.floor(enemyDamage * 0.7);
+                    }
+                    
+                    // Aplicar daño al jugador (más probabilidad de morir)
+                    playerStats.health -= enemyDamage;
+                    
+                    // Verificar si el jugador murió
+                    if (playerStats.health <= 0) {
+                        playerStats.health = 0;
+                        this.time.delayedCall(1000, () => {
+                            GameUtils.gameOver(this, 'Los saqueadores te han derrotado...');
+                        });
+                        return;
+                    }
+                } else {
+                    message = `${this.currentEnemy.name} falla su ataque`;
+                }
+                
+                // Mostrar mensaje del enemigo
+                GameUtils.showMessage(this, message, '#FF0000');
+                
+                // Resetear defensa
+                this.defending = false;
+                
+                // Continuar combate si ambos siguen vivos
+                if (playerStats.health > 0 && this.currentEnemy.health > 0) {
+                    this.time.delayedCall(1500, () => {
+                        this.showCombatMenu();
+                    });
+                }
+            }
+            
+            defeatEnemy() {
+                this.currentEnemy.defeated = true;
+                this.currentEnemy.setFillStyle(0x666666);
+                this.currentEnemy.nameText.setFill('#666666');
+                this.currentEnemy.healthText.setText('DERROTADO');
+                
+                this.enemiesDefeated++;
+                
+                // Recompensa por derrotar enemigo
+                const reward = 20 + (this.currentEnemy.maxHealth / 10);
+                playerStats.nuts += Math.floor(reward);
+                
+                GameUtils.showMessage(this, `¡${this.currentEnemy.name} derrotado! +${Math.floor(reward)} tuercas`, '#00FF00');
+                
+                // Verificar si todos los enemigos fueron derrotados
+                if (this.enemiesDefeated >= this.totalEnemies) {
+                    this.time.delayedCall(2000, () => {
+                        GameUtils.victory(this, '¡Has limpiado la zona de saqueadores!');
+                    });
+                } else {
+                    this.inCombat = false;
+                    this.currentEnemy = null;
+                }
+            }
+            
+            update() {
+                // Solo permitir movimiento si no está en combate
+                if (!this.inCombat) {
+                    this.player.body.setVelocity(0);
+                    
+                    if (this.cursors.left.isDown) {
+                        this.player.body.setVelocityX(-200);
+                    } else if (this.cursors.right.isDown) {
+                        this.player.body.setVelocityX(200);
+                    }
+                    
+                    if (this.cursors.up.isDown) {
+                        this.player.body.setVelocityY(-200);
+                    } else if (this.cursors.down.isDown) {
+                        this.player.body.setVelocityY(200);
+                    }
+                }
+                
+                // Tecla ESC (solo si no está en combate)
+                if (Phaser.Input.Keyboard.JustDown(this.escKey) && !this.inCombat) {
+                    this.scene.start('MenuScene');
+                }
+                
+                // Actualizar UI
+                this.updateUI();
+            }
+        }
+
+        // ========== CONFIGURACIÓN DEL JUEGO ==========
+        const config = {
+            type: Phaser.AUTO,
+            width: 800,
+            height: 600,
+            physics: {
+                default: 'arcade',
+                arcade: {
+                    gravity: { y: 0 },
+                    debug: false
+                }
+            },
+            scene: [MenuScene, BovedaScene, MercadoScene, TiendaScene, SaqueadoresScene]
+        };
+
+        // ========== INICIAR EL JUEGO ==========
+        const game = new Phaser.Game(config);
+    </script>
+
+    <div style="position: fixed; bottom: 10px; left: 10px; color: #0F0; font-family: monospace;">
+        NUKLEAR - I para interactuar | Flechas para mover
+    </div>
+</body>
+</html>

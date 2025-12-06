@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>NUKLEAR - Todo en uno</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        canvas {
+            border: 2px solid #8B0000;
+            box-shadow: 0 0 20px rgba(139, 0, 0, 0.5);
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
+    
+    <script>
+        // ========== MENUSCENE ==========
+        class MenuScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'MenuScene' });
+            }
+
+            create() {
+                console.log("¡Menú funcionando!");
+                
+                // Fondo negro
+                this.add.rectangle(400, 300, 800, 600, 0x000000);
+                
+                // Título grande
+                this.add.text(400, 150, 'NUKLEAR', {
+                    fontSize: '64px',
+                    fill: '#8B0000',
+                    fontFamily: 'Arial',
+                    stroke: '#000',
+                    strokeThickness: 6
+                }).setOrigin(0.5);
+                
+                // Subtítulo
+                this.add.text(400, 220, 'RPG Post-Apocalíptico', {
+                    fontSize: '24px',
+                    fill: '#CCCCCC'
+                }).setOrigin(0.5);
+                
+                // Botón JUGAR
+                const playButton = this.add.rectangle(400, 320, 200, 50, 0x8B0000);
+                const playText = this.add.text(400, 320, '[ JUGAR ]', {
+                    fontSize: '24px',
+                    fill: '#FFFFFF'
+                }).setOrigin(0.5);
+                
+                // Hacer interactivo
+                playButton.setInteractive({ useHandCursor: true });
+                playButton.on('pointerover', () => playButton.setFillStyle(0xFF0000));
+                playButton.on('pointerout', () => playButton.setFillStyle(0x8B0000));
+                playButton.on('pointerdown', () => {
+                    console.log("Iniciando juego...");
+                    this.scene.start('BovedaScene');
+                });
+                
+                // Botón SALIR
+                const exitButton = this.add.rectangle(400, 400, 200, 50, 0x333333);
+                const exitText = this.add.text(400, 400, '[ SALIR ]', {
+                    fontSize: '24px',
+                    fill: '#FFFFFF'
+                }).setOrigin(0.5);
+                
+                exitButton.setInteractive({ useHandCursor: true });
+                exitButton.on('pointerover', () => exitButton.setFillStyle(0x555555));
+                exitButton.on('pointerout', () => exitButton.setFillStyle(0x333333));
+                exitButton.on('pointerdown', () => {
+                    if (confirm('¿Salir del juego?')) {
+                        console.log("Juego cerrado");
+                    }
+                });
+                
+                // Tecla ENTER para jugar
+                this.input.keyboard.on('keydown-ENTER', () => {
+                    this.scene.start('BovedaScene');
+                });
+            }
+        }
+
+        // ========== BOVEDASCENE ==========
+        class BovedaScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'BovedaScene' });
+            }
+
+            create() {
+                console.log("¡Bóveda funcionando!");
+                
+                // Fondo gris oscuro
+                this.add.rectangle(400, 300, 800, 600, 0x1a1a1a);
+                
+                // Patrón de suelo simple
+                for (let x = 50; x < 750; x += 100) {
+                    for (let y = 50; y < 550; y += 100) {
+                        this.add.rectangle(x, y, 90, 90, 0x222222);
+                    }
+                }
+                
+                // JUGADOR (cuadrado verde que se mueve)
+                this.player = this.add.rectangle(100, 100, 32, 32, 0x00FF00);
+                
+                // Habilitar física
+                this.physics.add.existing(this.player);
+                this.player.body.setCollideWorldBounds(true);
+                
+                // Controles
+                this.cursors = this.input.keyboard.createCursorKeys();
+                
+                // Tecla ESC
+                this.escKey = this.input.keyboard.addKey('ESC');
+                
+                // Crear paredes
+                this.createWalls();
+                
+                // Crear salida
+                this.createExit();
+                
+                // UI simple
+                this.createUI();
+            }
+            
+            createWalls() {
+                // Paredes exteriores
+                const walls = [
+                    { x: 25, y: 300, w: 50, h: 600, color: 0x8B4513 },
+                    { x: 775, y: 300, w: 50, h: 600, color: 0x8B4513 },
+                    { x: 400, y: 25, w: 800, h: 50, color: 0x8B4513 },
+                    { x: 400, y: 575, w: 800, h: 50, color: 0x8B4513 },
+                    { x: 300, y: 200, w: 120, h: 30, color: 0xA0522D },
+                    { x: 500, y: 400, w: 160, h: 40, color: 0xA0522D }
+                ];
+                
+                walls.forEach(wallData => {
+                    const wall = this.add.rectangle(wallData.x, wallData.y, wallData.w, wallData.h, wallData.color);
+                    this.physics.add.existing(wall, true); // true = estático
+                    this.physics.add.collider(this.player, wall);
+                });
+            }
+            
+            createExit() {
+                // Zona de salida verde
+                this.exitZone = this.add.rectangle(700, 300, 80, 120, 0x00FF00, 0.3);
+                this.physics.add.existing(this.exitZone, true);
+                
+                // Texto
+                this.add.text(700, 300, 'SALIR\nAL\nMERCADO', {
+                    fontSize: '16px',
+                    fill: '#FFFFFF',
+                    align: 'center',
+                    backgroundColor: '#000000',
+                    padding: { x: 10, y: 5 }
+                }).setOrigin(0.5);
+                
+                // Cuando el jugador toca la salida
+                this.physics.add.overlap(this.player, this.exitZone, () => {
+                    console.log("Yendo al Mercado...");
+                    this.scene.start('MercadoScene');
+                });
+            }
+            
+            createUI() {
+                // Panel de información
+                this.add.rectangle(100, 50, 250, 100, 0x000000, 0.7);
+                
+                this.add.text(30, 30, 'BÓVEDA 167', {
+                    fontSize: '20px',
+                    fill: '#8B0000',
+                    fontFamily: 'Arial'
+                });
+                
+                this.add.text(30, 60, 'Flechas: Moverse', {
+                    fontSize: '14px',
+                    fill: '#CCCCCC'
+                });
+                
+                this.add.text(30, 80, 'ESC: Volver al Menú', {
+                    fontSize: '14px',
+                    fill: '#CCCCCC'
+                });
+            }
+            
+            update() {
+                // MOVIMIENTO DEL JUGADOR
+                this.player.body.setVelocity(0);
+                
+                if (this.cursors.left.isDown) {
+                    this.player.body.setVelocityX(-200);
+                } else if (this.cursors.right.isDown) {
+                    this.player.body.setVelocityX(200);
+                }
+                
+                if (this.cursors.up.isDown) {
+                    this.player.body.setVelocityY(-200);
+                } else if (this.cursors.down.isDown) {
+                    this.player.body.setVelocityY(200);
+                }
+                
+                // TECLA ESC para volver al menú
+                if (Phaser.Input.Keyboard.JustDown(this.escKey)) {
+                    this.scene.start('MenuScene');
+                }
+            }
+        }
+
+        // ========== MERCADOSCENE ==========
+        class MercadoScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'MercadoScene' });
+            }
+
+            create() {
+                console.log("¡Mercado funcionando!");
+                
+                // Fondo
+                this.add.rectangle(400, 300, 800, 600, 0x2F4F4F);
+                
+                // Patrón de suelo
+                for (let x = 0; x < 800; x += 60) {
+                    for (let y = 0; y < 600; y += 60) {
+                        this.add.rectangle(x + 30, y + 30, 56, 56, 0x8B4513);
+                    }
+                }
+                
+                // JUGADOR
+                this.player = this.add.rectangle(400, 300, 32, 32, 0x00FF00);
+                this.physics.add.existing(this.player);
+                this.player.body.setCollideWorldBounds(true);
+                
+                // Controles
+                this.cursors = this.input.keyboard.createCursorKeys();
+                this.escKey = this.input.keyboard.addKey('ESC');
+                
+                // Crear zonas
+                this.createZones();
+                
+                // UI
+                this.createUI();
+            }
+            
+            createZones() {
+                // Zona TIENDA (amarilla)
+                const tiendaZone = this.add.rectangle(100, 300, 80, 120, 0xFFFF00, 0.3);
+                this.physics.add.existing(tiendaZone, true);
+                
+                this.add.text(100, 300, 'TIENDA\nDE\nTUK', {
+                    fontSize: '16px',
+                    fill: '#000000',
+                    align: 'center',
+                    backgroundColor: '#FFFFFF',
+                    padding: { x: 10, y: 5 }
+                }).setOrigin(0.5);
+                
+                this.physics.add.overlap(this.player, tiendaZone, () => {
+                    console.log("Entrando a la tienda...");
+                    this.scene.start('TiendaScene');
+                });
+                
+                // Zona SAQUEADORES (roja)
+                const saqueadoresZone = this.add.rectangle(700, 300, 80, 120, 0xFF0000, 0.3);
+                this.physics.add.existing(saqueadoresZone, true);
+                
+                this.add.text(700, 300, 'ZONA\nSAQUEADORES', {
+                    fontSize: '14px',
+                    fill: '#FFFFFF',
+                    align: 'center',
+                    backgroundColor: '#000000',
+                    padding: { x: 10, y: 5 }
+                }).setOrigin(0.5);
+                
+                this.physics.add.overlap(this.player, saqueadoresZone, () => {
+                    console.log("Entrando a zona de saqueadores...");
+                    this.scene.start('SaqueadoresScene');
+                });
+            }
+            
+            createUI() {
+                // Panel información
+                this.add.rectangle(100, 50, 300, 120, 0x000000, 0.7);
+                
+                this.add.text(30, 30, 'MERCADO CHATARRA', {
+                    fontSize: '20px',
+                    fill: '#FFD700',
+                    fontFamily: 'Arial'
+                });
+                
+                this.add.text(30, 60, 'Amarillo: Tienda', {
+                    fontSize: '14px',
+                    fill: '#FFFF00'
+                });
+                
+                this.add.text(30, 80, 'Rojo: Saqueadores', {
+                    fontSize: '14px',
+                    fill: '#FF0000'
+                });
+                
+                this.add.text(30, 100, 'ESC: Menú', {
+                    fontSize: '14px',
+                    fill: '#CCCCCC'
+                });
+            }
+            
+            update() {
+                // Movimiento (igual que en BovedaScene)
+                this.player.body.setVelocity(0);
+                
+                if (this.cursors.left.isDown) {
+                    this.player.body.setVelocityX(-200);
+                } else if (this.cursors.right.isDown) {
+                    this.player.body.setVelocityX(200);
+                }
+                
+                if (this.cursors.up.isDown) {
+                    this.player.body.setVelocityY(-200);
+                } else if (this.cursors.down.isDown) {
+                    this.player.body.setVelocityY(200);
+                }
+                
+                // Tecla ESC
+                if (Phaser.Input.Keyboard.JustDown(this.escKey)) {
+                    this.scene.start('MenuScene');
+                }
+            }
+        }
+
+        // ========== TIENDASCENE ==========
+        class TiendaScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'TiendaScene' });
+            }
+
+            create() {
+                console.log("¡Tienda funcionando!");
+                
+                // Fondo madera
+                this.add.rectangle(400, 300, 800, 600, 0x8B4513);
+                
+                // JUGADOR
+                this.player = this.add.rectangle(400, 500, 32, 32, 0x00FF00);
+                this.physics.add.existing(this.player);
+                this.player.body.setCollideWorldBounds(true);
+                
+                // Controles
+                this.cursors = this.input.keyboard.createCursorKeys();
+                this.escKey = this.input.keyboard.addKey('ESC');
+                
+                // Viejo Tuk (NPC amarillo)
+                this.tuk = this.add.rectangle(400, 200, 40, 40, 0xFFD700);
+                this.add.text(400, 170, 'VIEJO TUK', {
+                    fontSize: '16px',
+                    fill: '#FFD700'
+                }).setOrigin(0.5);
+                
+                // Mostrador
+                this.add.rectangle(400, 350, 300, 40, 0xD2691E);
+                this.add.text(400, 350, 'MERCADERÍA', {
+                    fontSize: '18px',
+                    fill: '#FFFFFF'
+                }).setOrigin(0.5);
+                
+                // Items en venta
+                const items = [
+                    { x: 300, y: 300, name: 'FILTRO', color: 0x00FF00, price: '100' },
+                    { x: 400, y: 300, name: 'ARMA', color: 0xFF0000, price: '150' },
+                    { x: 500, y: 300, name: 'CURA', color: 0x0000FF, price: '25' }
+                ];
+                
+                items.forEach(item => {
+                    this.add.rectangle(item.x, item.y, 40, 40, item.color);
+                    this.add.text(item.x, item.y, item.name, {
+                        fontSize: '10px',
+                        fill: '#FFFFFF'
+                    }).setOrigin(0.5);
+                    this.add.text(item.x, item.y + 20, `${item.price} tuercas`, {
+                        fontSize: '8px',
+                        fill: '#FFD700'
+                    }).setOrigin(0.5);
+                });
+                
+                // Salida al mercado
+                const exitZone = this.add.rectangle(50, 300, 80, 120, 0x00FF00, 0.3);
+                this.physics.add.existing(exitZone, true);
+                
+                this.add.text(50, 300, 'VOLVER\nAL\nMERCADO', {
+                    fontSize: '14px',
+                    fill: '#FFFFFF',
+                    align: 'center',
+                    backgroundColor: '#000000',
+                    padding: { x: 10, y: 5 }
+                }).setOrigin(0.5);
+                
+                this.physics.add.overlap(this.player, exitZone, () => {
+                    this.scene.start('MercadoScene');
+                });
+                
+                // UI
+                this.createUI();
+            }
+            
+            createUI() {
+                this.add.rectangle(100, 50, 300, 100, 0x000000, 0.7);
+                
+                this.add.text(30, 30, 'TIENDA DE TUK', {
+                    fontSize: '20px',
+                    fill: '#FFD700',
+                    fontFamily: 'Arial'
+                });
+                
+                this.add.text(30, 60, 'Habla cerca de Tuk', {
+                    fontSize: '14px',
+                    fill: '#FFFFFF'
+                });
+                
+                this.add.text(30, 80, 'ESC: Menú', {
+                    fontSize: '14px',
+                    fill: '#CCCCCC'
+                });
+            }
+            
+            update() {
+                // Movimiento
+                this.player.body.setVelocity(0);
+                
+                if (this.cursors.left.isDown) {
+                    this.player.body.setVelocityX(-200);
+                } else if (this.cursors.right.isDown) {
+                    this.player.body.setVelocityX(200);
+                }
+                
+                if (this.cursors.up.isDown) {
+                    this.player.body.setVelocityY(-200);
+                } else if (this.cursors.down.isDown) {
+                    this.player.body.setVelocityY(200);
+                }
+                
+                // Tecla ESC
+                if (Phaser.Input.Keyboard.JustDown(this.escKey)) {
+                    this.scene.start('MenuScene');
+                }
+            }
+        }
+
+        // ========== SAQUEADORESSCENE ==========
+        class SaqueadoresScene extends Phaser.Scene {
+            constructor() {
+                super({ key: 'SaqueadoresScene' });
+            }
+
+            create() {
+                console.log("¡Saqueadores funcionando!");
+                
+                // Fondo rojizo peligroso
+                this.add.rectangle(400, 300, 800, 600, 0x8B0000);
+                
+                // JUGADOR
+                this.player = this.add.rectangle(200, 300, 32, 32, 0x00FF00);
+                this.physics.add.existing(this.player);
+                this.player.body.setCollideWorldBounds(true);
+                
+                // Controles
+                this.cursors = this.input.keyboard.createCursorKeys();
+                this.escKey = this.input.keyboard.addKey('ESC');
+                
+                // Enemigos (bandidos rojos)
+                this.createEnemies();
+                
+                // Salida al mercado
+                const exitZone = this.add.rectangle(50, 500, 80, 120, 0x00FF00, 0.3);
+                this.physics.add.existing(exitZone, true);
+                
+                this.add.text(50, 500, 'VOLVER\nAL\nMERCADO', {
+                    fontSize: '14px',
+                    fill: '#FFFFFF',
+                    align: 'center',
+                    backgroundColor: '#000000',
+                    padding: { x: 10, y: 5 }
+                }).setOrigin(0.5);
+                
+                this.physics.add.overlap(this.player, exitZone, () => {
+                    this.scene.start('MercadoScene');
+                });
+                
+                // UI
+                this.createUI();
+            }
+            
+            createEnemies() {
+                this.enemies = this.physics.add.group();
+                
+                // Crear 3 bandidos
+                const enemyPositions = [
+                    { x: 400, y: 200 },
+                    { x: 600, y: 400 },
+                    { x: 300, y: 100 }
+                ];
+                
+                enemyPositions.forEach((pos, index) => {
+                    const enemy = this.add.rectangle(pos.x, pos.y, 32, 32, 0xFF0000);
+                    this.physics.add.existing(enemy);
+                    enemy.body.setImmovable(true);
+                    
+                    this.add.text(pos.x, pos.y - 30, `Bandido ${index + 1}`, {
+                        fontSize: '12px',
+                        fill: '#FF0000'
+                    }).setOrigin(0.5);
+                    
+                    // Colisión con jugador
+                    this.physics.add.collider(this.player, enemy, () => {
+                        console.log("¡Colisión con enemigo!");
+                    });
+                });
+            }
+            
+            createUI() {
+                this.add.rectangle(100, 50, 350, 120, 0x000000, 0.7);
+                
+                this.add.text(30, 30, '⚠️ ZONA PELIGROSA ⚠️', {
+                    fontSize: '20px',
+                    fill: '#FF0000',
+                    fontFamily: 'Arial'
+                });
+                
+                this.add.text(30, 60, 'Cuidado con los bandidos', {
+                    fontSize: '14px',
+                    fill: '#FF4500'
+                });
+                
+                this.add.text(30, 80, 'Verde: Regresar al Mercado', {
+                    fontSize: '14px',
+                    fill: '#00FF00'
+                });
+                
+                this.add.text(30, 100, 'ESC: Menú', {
+                    fontSize: '14px',
+                    fill: '#CCCCCC'
+                });
+            }
+            
+            update() {
+                // Movimiento
+                this.player.body.setVelocity(0);
+                
+                if (this.cursors.left.isDown) {
+                    this.player.body.setVelocityX(-200);
+                } else if (this.cursors.right.isDown) {
+                    this.player.body.setVelocityX(200);
+                }
+                
+                if (this.cursors.up.isDown) {
+                    this.player.body.setVelocityY(-200);
+                } else if (this.cursors.down.isDown) {
+                    this.player.body.setVelocityY(200);
+                }
+                
+                // Tecla ESC
+                if (Phaser.Input.Keyboard.JustDown(this.escKey)) {
+                    this.scene.start('MenuScene');
+                }
+            }
+        }
+
+        // ========== CONFIGURACIÓN DEL JUEGO ==========
+        const config = {
+            type: Phaser.AUTO,
+            width: 800,
+            height: 600,
+            physics: {
+                default: 'arcade',
+                arcade: {
+                    gravity: { y: 0 },
+                    debug: false
+                }
+            },
+            scene: [MenuScene, BovedaScene, MercadoScene, TiendaScene, SaqueadoresScene]
+        };
+
+        // ========== INICIAR EL JUEGO ==========
+        const game = new Phaser.Game(config);
+    </script>
+
+    <div style="position: fixed; bottom: 10px; left: 10px; color: #0F0; font-family: monospace;">
+        NUKLEAR - Flechas para mover el cuadrado verde
+    </div>
+</body>
+</html>
